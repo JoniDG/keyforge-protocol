@@ -252,7 +252,7 @@ class InputColor(TypedDict, closed=True):
 
 type AutoSwitchUnmatched = Literal['keep', 'restore']
 """
-What the daemon does when the frontmost app changes to one that matches no rule. 'keep' leaves the active profile as it is. 'restore' returns to the base profile, which the daemon tracks only in this mode: when a rule acts and no base is recorded, the profile active at that moment becomes the base. Moving between apps that have rules does not change it, and a manual switch (set_active_profile, or a switch_profile, next_profile or previous_profile action) that changes the active profile replaces it, so leaving the app keeps what the user chose. Re-selecting the profile that is already active is not a switch and leaves the base as it is (clients re-activate the active profile to drop the colors a non-persistent set_color painted, see set_active_profile). Switching to an app without a rule activates the base and clears it. A set_auto_switch with enabled false or unmatched 'keep' discards the base. If the base profile is deleted, the base becomes the first profile in list_profiles order. The base persists across daemon restarts; at startup the daemon handles the frontmost app as an app change (unless it is KeyForge, which never counts as frontmost: the handling then waits for the first other app): with a stored base, an app with a rule keeps it and an app without one restores it; with no stored base, a rule records the profile active before applying it.
+What the daemon does when the frontmost app changes to one that matches no rule. 'keep' leaves the active profile as it is. 'restore' returns to the base profile, which the daemon tracks only in this mode: when a rule acts and no base is recorded, the profile active at that moment becomes the base. Moving between apps that have rules does not change it, and a manual switch (set_active_profile, or a switch_profile, next_profile or previous_profile action) that changes the active profile replaces it, so leaving the app keeps what the user chose. Re-selecting the profile that is already active is not a switch and leaves the base as it is (clients re-activate the active profile to drop the colors a non-persistent set_color painted, see set_active_profile). Switching to an app without a rule activates the base and clears it. A set_auto_switch with enabled false or unmatched 'keep' discards the base. Switching to 'restore' while the app of a rule is in front records no base, so nothing is restored until a rule acts again. If the base profile is deleted, the base becomes the first profile in list_profiles order. The base persists across daemon restarts; at startup the daemon handles the frontmost app as an app change (unless it is KeyForge, which never counts as frontmost: the handling then waits for the first other app): with a stored base, an app with a rule keeps it and an app without one restores it; with no stored base, a rule records the profile active before applying it.
 """
 
 
@@ -300,7 +300,7 @@ Globally unique plugin identifier in reverse-DNS form (e.g. 'dev.jonidg.spotify'
 
 class PluginLaunchInfo(TypedDict, closed=True):
     """
-    Connection info the daemon hands to a plugin process it spawns, serialized as JSON in the KEYFORGE_PLUGIN_INFO environment variable (an env var rather than CLI args, so the token is not visible in the process list). The plugin connects to ws_url, sends hello with client.name set to plugin_id, and must exit when that connection closes.
+    Connection info the daemon hands to a plugin process it spawns, serialized as JSON in the KEYFORGE_PLUGIN_INFO environment variable (an env var rather than CLI args, so the token is not visible in the process list). The plugin connects to ws_url, sends hello with client.name set to plugin_id, and must exit when that connection closes. On that connection the plugin may only call hello (any other method fails with FORBIDDEN) and only receives its own action_invoked events. A hello whose client.name is not the plugin the token belongs to fails with FORBIDDEN and the daemon closes the connection.
     """
 
     plugin_id: PluginID
@@ -368,7 +368,7 @@ class Profile(TypedDict, closed=True):
     """
     colors: NotRequired[list[InputColor]]
     """
-    LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors.
+    LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors. The daemon persists them inside the profile and paints them again when the device reconnects.
     """
 
 

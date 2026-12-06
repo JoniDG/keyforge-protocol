@@ -3,6 +3,7 @@
   "$id": "https://keyforge.dev/schemas/v1/events/action_invoked.schema.json",
   "title": "Event: action_invoked",
   "description": "Sent by the daemon to a single plugin connection (never broadcast) when a binding or macro step whose action is 'plugin.<plugin_id>.<action_id>' fires for that plugin. Fire-and-forget: the daemon does not wait for the plugin, so a failing plugin action cannot stop a macro it is part of.",
+  "$comment": "Decided 2026-09-24. context is the equivalent of Stream Deck's context (per-instance state). input was made optional from the start because going from required to optional later is breaking. Fire-and-forget keeps the envelope unchanged (requests stay client to server only); accepted downside: a macro with a plugin step does not learn whether that step failed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["data"],

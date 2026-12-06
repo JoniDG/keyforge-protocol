@@ -3,6 +3,7 @@
   "$id": "https://keyforge.dev/schemas/v1/events/daemon_stopping.schema.json",
   "title": "Event: daemon_stopping",
   "description": "Pushed by the daemon to every client connection except plugins right before a controlled shutdown, so a client can tell a requested stop from a crash. Best-effort: the daemon sends it before closing the sockets, but a crash or a forced kill sends nothing, so a connection that closes without this event means the daemon went down unexpectedly. Plugins must exit when their connection closes.",
+  "$comment": "Decided 2026-11-04 so Quit from the tray closes all of KeyForge: the GUI must tell 'the user asked to quit' from 'something stopped me' and from 'it crashed'. All three reasons went in at once (owner's call, 'error' included though core does not emit it yet) because adding a value later breaks old Go consumers. Examples of 'terminated': launchd, the GUI's 'Don't start at login' on macOS, or its restart after an Input Monitoring grant. An event rather than a WebSocket close code (e.g. 4000), which would sit outside the typed contract; not derived from the exit code or runtime.json either, since the GUI is not always the daemon's parent and exit 0 cannot tell Quit from SIGTERM. Additive (0.21.0): the envelope accepts any snake_case name. As a safety net desktop re-runs Ensure on reactivation or on a second instance, which covers an old daemon that does not emit it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["data"],

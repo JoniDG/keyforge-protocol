@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Refuses to publish unless the checkout is exactly the tagged release on main.
 # Publishing from a feature branch once shipped the next version under the
-# previous one's name, and a stale py/dist/ uploaded two versions at once.
+# previous one's name, and a stale py/dist/ uploaded two versions at once
+# (2026-11-06: npm got 0.23.0 instead of 0.22.0, which was never backfilled).
+# main may have moved past the tag (e.g. a docs-only PR) as long as ts/, py/
+# and the Makefile are exactly as tagged.
 #
 # Usage: scripts/publish_check.sh npm|py (run through make publish-npm / publish-py)
 set -euo pipefail
