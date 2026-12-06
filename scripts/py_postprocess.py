@@ -11,6 +11,35 @@ Run by `make generate-py` right after datamodel-codegen. It:
 - writes `_json.py`, `py.typed` and the barrel `__init__.py`.
 
 Usage: python scripts/py_postprocess.py <package dir> <schemas dir>
+
+Design (decided 2026-10-10; the package started at 0.16.1, the contract in
+force then, without bumping Go/TS):
+
+- datamodel-codegen with `--output-model-type typing.TypedDict`, not pydantic:
+  zero runtime dependencies. Pydantic ships a compiled part per OS, which would
+  break Python plugins, since they vendor their dependencies and must run on
+  all three OSes. The whole `schemas/` dir is processed at once, so cross-file
+  `$ref`s become imports (`from .. import common_schema`), not duplicated types.
+- The package targets Python 3.15 because `closed=True` (PEP 728, the
+  equivalent of `additionalProperties: false`) is in `typing` only since 3.15.
+- Barrel: re-exports all of `common` and `envelope`; per method
+  `Method<Pascal>` + `<Pascal>Params`/`<Pascal>Result`, per event
+  `Event<Pascal>` + `<Pascal>Data`. A method's local `$defs` keep their name
+  (`PeerInfo`, `ActionDescriptor`); other nested objects get the prefix
+  (`ActionInvokedAction`). A name clash between exports fails instead of
+  overwriting one. Internal modules are `<name>_schema.py` (the generator's
+  naming); the public API is the barrel.
+- Empty objects (`{}` with `additionalProperties: false`, e.g.
+  `list_devices.params`) become `JsonObject` rather than an empty TypedDict,
+  because the generator emits no empty classes. Looser than the schema, but
+  nobody builds those objects with content.
+- Generator gotchas: datamodel-codegen does not run on 3.15 (it rejects its
+  own runtime version), so the Makefile runs it on 3.14 with
+  `--target-python-version 3.14` (same syntax); move `PY_GEN_PYTHON` to 3.15
+  once it supports it. `--formatters builtin` avoids black/isort. Like
+  go-jsonschema, the latest release is used, so a new one may change the
+  output and fail the CI drift check: regenerate and commit `py/src/`.
+- A change to the generated Python goes here, never in `py/src/` by hand.
 """
 
 import ast

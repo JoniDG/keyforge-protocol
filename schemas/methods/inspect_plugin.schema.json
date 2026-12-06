@@ -3,6 +3,7 @@
   "$id": "https://keyforge.dev/schemas/v1/methods/inspect_plugin.schema.json",
   "title": "Method: inspect_plugin",
   "description": "Opens the '.keyforgeplugin' package at 'path' on the daemon host's filesystem and validates it exactly as install_plugin would (including rejecting a package with no entrypoint for the daemon host's OS), without installing or changing anything. Lets a client show a confirmation (name, author, version, actions) before installing.",
+  "$comment": "Decided 2026-09-24. As with import_profile, the daemon touches the filesystem and the GUI only passes the path it got from a native dialog, so zip validation lives in one place. Error codes are defined by keyforge-core as sentinels; the schema does not list them.",
   "type": "object",
   "additionalProperties": false,
   "required": ["params", "result"],

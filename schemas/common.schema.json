@@ -80,6 +80,7 @@
     "LaunchAppActionParams": {
       "title": "LaunchAppActionParams",
       "description": "Params for the built-in 'launch_app' action: opens an application, file or folder with the OS launcher. Its descriptor announces 'path' as a ParamSpec of type 'path' with path_kind 'app': the picker suggests applications, but any path can be typed, pasted or dropped.",
+      "$comment": "path_kind 'app' is the owner's call (2026-10-28), without restricting the action: it still opens files or folders typed, pasted or dropped in. Caveat: on Linux keyforge-core runs exec.Command(path), so it only launches executables.",
       "type": "object",
       "additionalProperties": false,
       "required": ["path"],
@@ -94,6 +95,7 @@
     "OpenUrlActionParams": {
       "title": "OpenUrlActionParams",
       "description": "Params for the built-in 'open_url' action: opens a web page in the OS default browser. Its descriptor announces 'url' as a ParamSpec of type 'string' with an example URL as placeholder.",
+      "$comment": "Decided 2026-11-12. A 'string' ParamSpec rather than a new 'url' type (owner's call), which would break old Go consumers. The http/https prefix is an RE2 pattern (^[Hh][Tt][Tt][Pp][Ss]?://), and keyforge-core checks it again when the binding is saved: no file: URLs or custom handlers.",
       "type": "object",
       "additionalProperties": false,
       "required": ["url"],
@@ -139,6 +141,7 @@
     "ToggleActionParams": {
       "title": "ToggleActionParams",
       "description": "Params for the built-in 'toggle' action: alternates between two lists of actions, one per firing. The first firing runs 'on', the next one 'off', then 'on' again, and so on. Each list runs in order like a macro, stopping at the first failure. The state is kept in memory per binding: it starts at 'on' when the daemon starts and when the binding is saved (set_binding), and it is not reset when the active profile changes. The state only advances when every step of the list succeeded, so a failed 'on' is retried on the next firing; a plugin step counts as succeeded once action_invoked is sent, since delivery is fire-and-forget. The schema allows any Action as a step; the daemon rejects steps whose type is 'macro' or 'toggle', and a toggle can't be a macro step either. An 'if' step is allowed (see IfActionParams for what its branches may hold).",
+      "$comment": "Decided 2026-10-07, modeled on Stream Deck's Multi Action Switch. Each side is a list so the user need not wrap two things in a macro, and the GUI reuses the macro step editor for each side. A 'cycle {steps}' action with N states was ruled out; it can be added later as a separate action. Owner's calls: state in memory per binding (it is not persisted because the daemon cannot know the outside state after a restart, e.g. OBS no longer recording), and the state only advances when the whole list succeeded. Nesting is limited like Stream Deck: one level plus an 'if' step with flat branches; keyforge-core enforces it. list_actions declares no ParamSpec (there is no 'list of actions' param type). Out of v1: exposing the current state to the GUI, a reset method, icons or colors tied to the state.",
       "type": "object",
       "additionalProperties": false,
       "required": ["on", "off"],
@@ -160,6 +163,7 @@
     "SetColorActionParams": {
       "title": "SetColorActionParams",
       "description": "Params for the built-in 'set_color' action: paints the LED of an input. Fails when it runs if the target input is unknown or has no LED (the device may be disconnected when the binding is saved, so the daemon checks it then). device_id is the device of input_id: absent means the device that fired the action, and it is only valid together with input_id (device_id alone is rejected when the binding is saved).",
+      "$comment": "Decided 2026-10-05, for color changes as a side effect of a binding (a 'recording' or 'muted' indicator). Owner's call: both scopes must exist, chosen per binding through persist. The device_id-only-with-input_id rule is a dependentRequired that go-jsonschema ignores, so keyforge-core checks it when the binding is saved. Changing a whole color set from a key is a macro of several set_color; named sets with an 'apply set X' action are a future addition. Going back to the previous color on a second press is the toggle action, not part of set_color. A non-persistent color returns to the profile's on a profile switch while a toggle's state is kept.",
       "type": "object",
       "additionalProperties": false,
       "required": ["color"],
@@ -182,6 +186,7 @@
     "SwitchProfileActionParams": {
       "title": "SwitchProfileActionParams",
       "description": "Params for the built-in 'switch_profile' action: makes the given profile active like set_active_profile does (its colors are painted); unlike that request, the daemon pushes active_profile_changed, since no client asked for the switch. Switching to the already active profile does nothing. The sibling built-ins 'next_profile' and 'previous_profile' take no params: they activate the profile after or before the active one in list_profiles order (creation order), wrapping around at either end, and do nothing when there is a single profile. These actions never leave a reference to a missing profile: set_binding rejects an unknown profile_id with PROFILE_NOT_FOUND, and delete_profile and import_profile remove the references they would leave dangling.",
+      "$comment": "Decided 2026-10-11: Stream Deck style pages on top of profiles, copying Go to Page / Next Page / Previous Page. One action with a mode was ruled out because it needed a select ParamSpec. Never leaving dangling references is the owner's call, the same rule as auto-switch rules. The cleanup on delete_profile and import_profile cascades through macro, toggle and if lists (see delete_profile); duplicate_profile copies as-is because the targets still exist. Only switch_profile carries this guarantee; a plugin 'profile' param does not. Reordering profiles is a future, additive change.",
       "type": "object",
       "additionalProperties": false,
       "required": ["profile_id"],
@@ -196,6 +201,7 @@
     "VariableName": {
       "title": "VariableName",
       "description": "Name of a variable used by the 'set_variable' and 'if' built-ins. Variables are daemon-wide (shared by every profile and binding), hold an integer and live in memory only: every variable is 0 until written and they all start over at 0 when the daemon restarts. Each set_variable is applied atomically, so bindings firing at the same time never lose an update; an if reads the variable when it runs, so it sees writes made by earlier steps of the same macro. Plugins can't read or write them.",
+      "$comment": "Decided 2026-10-16 (owner's calls: integers, daemon-wide, in memory, like the toggle state), for logic that spans keys or depends on state (a 'recording' flag read by several keys, counters, encoder modes). Only integers because a 'string or number' field generates interface{} in Go, which forbidigo bans. Out of v1 (all additive): list_variables or a change event for the GUI, compound conditions, conditions on context (frontmost app, active profile) and interpolating variables into params ({{count}}). Plugins stay out (their allowlist is only hello).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
       "maxLength": 64
@@ -203,6 +209,7 @@
     "VariableValue": {
       "title": "VariableValue",
       "description": "Integer value of a variable, or an operand compared or combined with one. Bounded to the range a JSON number keeps exact in JavaScript (Number.MAX_SAFE_INTEGER).",
+      "$comment": "Bounded to +/-Number.MAX_SAFE_INTEGER because past it TypeScript loses precision.",
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
@@ -210,6 +217,7 @@
     "SetVariableActionParams": {
       "title": "SetVariableActionParams",
       "description": "Params for the built-in 'set_variable' action: writes a variable (see VariableName). 'set' stores value; 'add' adds value to the current one (a negative value subtracts). Without wrap, a result past the VariableValue bounds is clamped to the bound. wrap is only valid with 'add' (the daemon rejects it with 'set' when the binding is saved). list_actions advertises no ParamSpec for it; clients render a dedicated editor.",
+      "$comment": "Decided 2026-10-16. wrap lets a single action cycle modes. 'wrap only with add' is an if/then in the schema; the generators ignore it, so keyforge-core enforces it when the binding is saved. list_actions declares no ParamSpec because there are no integer or select param types.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "op", "value"],
@@ -250,6 +258,7 @@
     "IfActionParams": {
       "title": "IfActionParams",
       "description": "Params for the built-in 'if' action: evaluates condition and runs 'then' when it holds, or 'else' (if present) when it doesn't. The chosen list runs in order like a macro, stopping at the first failure, and the 'if' fails when that list fails (so a macro holding it stops, and a toggle holding it doesn't advance). An 'if' may be the binding's action itself, a step of a macro or a step of either toggle list. The schema allows any Action in its lists; the daemon rejects steps whose type is 'macro', 'toggle' or 'if' when the binding is saved. list_actions advertises no ParamSpec for it; clients render a dedicated editor.",
+      "$comment": "Decided 2026-10-16 (owner's call on nesting: an if may be a step of a macro or of a toggle side, and its branches stay flat; keyforge-core enforces it). A single comparison for now; compound conditions are additive. 'else' is a Python keyword, so the generator emits this TypedDict with the functional syntax.",
       "type": "object",
       "additionalProperties": false,
       "required": ["condition", "then"],
@@ -309,7 +318,8 @@
         },
         "colors": {
           "type": "array",
-          "description": "LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors.",
+          "description": "LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors. The daemon persists them inside the profile and paints them again when the device reconnects.",
+          "$comment": "Decided 2026-09-30 (owner's call: colors belong to the profile). An array like bindings, not a map. Optional so consumers do not break against an older daemon.",
           "items": { "$ref": "#/$defs/InputColor" }
         }
       }
@@ -344,6 +354,7 @@
         "colors": {
           "type": "array",
           "description": "LED colors of the exported profile. Same semantics as Profile.colors.",
+          "$comment": "Added 2026-09-30 without bumping version: a bump would not help, since an old reader either rejects the new field when it validates against the schema or drops it silently with plain json.Unmarshal, and uses it in neither case.",
           "items": { "$ref": "#/$defs/InputColor" }
         }
       }
@@ -369,7 +380,8 @@
         "layout": { "$ref": "#/$defs/InputLayout" },
         "rgb": {
           "type": "boolean",
-          "description": "Whether the input has an RGB LED the daemon can drive through set_input_color. Absent means false."
+          "description": "Whether the input has an RGB LED the daemon can drive through set_input_color. Absent means false.",
+          "$comment": "Decided 2026-09-30. A boolean rather than an rgb|mono enum: adding enum values later breaks old Go clients. Monochrome LEDs, if they show up, go in a separate additive field."
         },
         "color": {
           "$ref": "#/$defs/Color",
@@ -380,6 +392,7 @@
     "InputLayout": {
       "title": "InputLayout",
       "description": "Physical position and size of an input, in key units (1 = one standard key). Fractions are allowed (e.g. x: 5.5 leaves a gap before a column of encoders). Coordinates are in the device's canonical orientation, defined by the daemon's device catalog: the origin is the top-left corner and y grows downwards. This is a coordinate system, not how the user has the device on the desk (that is Device.rotation). The shape is not modeled: clients derive it from Input.kind (key = rectangle, encoder = circle). Clients can draw a device only when every one of its inputs has a layout; otherwise they fall back to a view without positions (e.g. a list). Prior art: the {x, y, w, h} key model of QMK/VIA info.json.",
+      "$comment": "Decided 2026-10-04 so the GUI can draw any device, not only the reference keypad. keyforge-hid's catalog fills it in. Input.layout is optional, and clients fall back to a view without positions when any input lacks it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["x", "y"],
@@ -409,12 +422,14 @@
     "DeviceRotation": {
       "title": "DeviceRotation",
       "description": "Clockwise rotation, in degrees, applied to the canonical orientation of a device's layout so clients show it the way the user has the device on the desk. Presentation only: bindings and colors stay tied to the physical input (input_id) and do not change when the device is rotated. It is a per-device preference, not a per-profile one: switching profiles does not change it. Set through set_device_rotation and exposed in Device.rotation, where absent means 0.",
+      "$comment": "Decided 2026-10-04; keyforge-core persists it. Generator gotcha: when common.schema.json is processed first, go-jsonschema declares an integer-enum $def referenced from another file a second time (DeviceRotation_1), so the Makefile passes methods and events before common.",
       "type": "integer",
       "enum": [0, 90, 180, 270]
     },
     "Color": {
       "title": "Color",
       "description": "RGB color as a '#RRGGBB' hex string. Accepted in any case; the daemon stores and returns it lowercase, so clients can compare colors as strings. '#000000' turns the LED off. Hardware-agnostic: the daemon translates it to whatever the device understands (e.g. switching the device to a per-key lighting mode first).",
+      "$comment": "Decided 2026-09-30. Hex rather than {r,g,b}: it is what a color picker returns and it reads well in JSON. Lowercase on output so clients can compare strings. The device-specific part (on the reference keypad, switching to effect 05 'user light' before painting per key) is resolved by the daemon. Out of v1: effects and animations, a batch method, plugins painting LEDs (their allowlist is still only hello).",
       "type": "string",
       "pattern": "^#[0-9A-Fa-f]{6}$",
       "examples": ["#ff0000", "#00FF7F", "#000000"]
@@ -480,19 +495,22 @@
         "rotation": { "$ref": "#/$defs/DeviceRotation" },
         "connected": {
           "type": "boolean",
-          "description": "Whether the device is present on the HID bus right now. Devices the daemon knows from earlier sessions are still listed while unplugged, with false. It says nothing about whether the daemon may read the device: OS permissions are reported by get_daemon_status. Absent means true, so a client doesn't flag every device as unplugged when talking to a daemon that predates this field; current daemons always send it. Computed per request: it is not part of the persisted device catalog."
+          "description": "Whether the device is present on the HID bus right now. Devices the daemon knows from earlier sessions are still listed while unplugged, with false. It says nothing about whether the daemon may read the device: OS permissions are reported by get_daemon_status. Absent means true, so a client doesn't flag every device as unplugged when talking to a daemon that predates this field; current daemons always send it. Computed per request: it is not part of the persisted device catalog.",
+          "$comment": "Added in 0.24.0. The exception to our booleans, where absent usually means false: a required field would break a new desktop against an old daemon and core reading an existing devices.json (Go's UnmarshalJSON demands required fields), and absent = false would show every device as unplugged against an old daemon. No change event (owner's call): a manual refresh is enough, and adding one later is additive."
         }
       }
     },
     "AutoSwitchUnmatched": {
       "title": "AutoSwitchUnmatched",
-      "description": "What the daemon does when the frontmost app changes to one that matches no rule. 'keep' leaves the active profile as it is. 'restore' returns to the base profile, which the daemon tracks only in this mode: when a rule acts and no base is recorded, the profile active at that moment becomes the base. Moving between apps that have rules does not change it, and a manual switch (set_active_profile, or a switch_profile, next_profile or previous_profile action) that changes the active profile replaces it, so leaving the app keeps what the user chose. Re-selecting the profile that is already active is not a switch and leaves the base as it is (clients re-activate the active profile to drop the colors a non-persistent set_color painted, see set_active_profile). Switching to an app without a rule activates the base and clears it. A set_auto_switch with enabled false or unmatched 'keep' discards the base. If the base profile is deleted, the base becomes the first profile in list_profiles order. The base persists across daemon restarts; at startup the daemon handles the frontmost app as an app change (unless it is KeyForge, which never counts as frontmost: the handling then waits for the first other app): with a stored base, an app with a rule keeps it and an app without one restores it; with no stored base, a rule records the profile active before applying it.",
+      "description": "What the daemon does when the frontmost app changes to one that matches no rule. 'keep' leaves the active profile as it is. 'restore' returns to the base profile, which the daemon tracks only in this mode: when a rule acts and no base is recorded, the profile active at that moment becomes the base. Moving between apps that have rules does not change it, and a manual switch (set_active_profile, or a switch_profile, next_profile or previous_profile action) that changes the active profile replaces it, so leaving the app keeps what the user chose. Re-selecting the profile that is already active is not a switch and leaves the base as it is (clients re-activate the active profile to drop the colors a non-persistent set_color painted, see set_active_profile). Switching to an app without a rule activates the base and clears it. A set_auto_switch with enabled false or unmatched 'keep' discards the base. Switching to 'restore' while the app of a rule is in front records no base, so nothing is restored until a rule acts again. If the base profile is deleted, the base becomes the first profile in list_profiles order. The base persists across daemon restarts; at startup the daemon handles the frontmost app as an app change (unless it is KeyForge, which never counts as frontmost: the handling then waits for the first other app): with a stored base, an app with a rule keeps it and an app without one restores it; with no stored base, a rule records the profile active before applying it.",
+      "$comment": "Decided 2026-11-06, to use a profile only while one app is in front (e.g. a VS Code profile). An enum rather than a boolean (owner's call): it reads on its own and leaves room for another mode; adding a value later breaks old Go consumers. Owner's calls: the base persists across restarts (unlike toggle and variable state, it is a user choice like the active profile, and without it a restart with the rule's app in front would leave that profile for good), and a deleted base falls back to the first profile so the rule's profile does not get stuck outside its app. Re-selecting the active profile not counting as a switch was settled in 0.23.1 after a case keyforge-core raised. Where the base is stored is up to keyforge-core. Out of v1 (additive): exposing the base (base_profile_id) so the GUI can show where it will return.",
       "type": "string",
       "enum": ["keep", "restore"]
     },
     "AutoSwitchRule": {
       "title": "AutoSwitchRule",
       "description": "Maps a foreground application to the profile that becomes active when that app becomes frontmost. The daemon applies a rule only when the frontmost app changes (and once at startup for the app frontmost then), not continuously while the app stays in front: a manual switch (set_active_profile, or a switch_profile, next_profile or previous_profile action) holds until the frontmost app changes again. KeyForge itself never counts as the frontmost app: bringing it to the front is not an app change, so editing a profile in KeyForge neither applies a rule nor restores the base, a rule for KeyForge never fires, and at startup with KeyForge in front nothing is applied until another app comes to the front. What happens when the frontmost app matches no rule is set by AutoSwitchUnmatched.",
+      "$comment": "No-orphan rules decided 2026-10-03 (no rule ever points to a missing profile; it needs state, so keyforge-core enforces it, and a hand-edited config file can still hold orphans). Edge-triggered since 2026-10-11 (owner's call): before, core's poll forced the rule's profile every 200 ms and overrode any manual switch. Ignoring KeyForge decided 2026-11-08 (owner's call), together with get_frontmost_app. Case-insensitive matching on Windows added 2026-11-06.",
       "type": "object",
       "additionalProperties": false,
       "required": ["app", "profile_id"],
@@ -528,9 +546,9 @@
       "properties": {
         "name": { "type": "string", "description": "Param key written into Action.params. Unique within the action.", "minLength": 1 },
         "label": { "type": "string", "description": "Human-friendly field label.", "minLength": 1 },
-        "type": { "type": "string", "enum": ["string", "boolean", "color", "input", "profile", "path"], "description": "Param value type, which sets the JSON type written into Action.params: 'string' a string, 'boolean' a boolean, 'color' a Color ('#RRGGBB' string, rendered as a color picker), 'input' a string holding the Input.id of an input on the same device as the binding that fires the action, 'profile' a string holding a Profile.id, rendered as a picker listing the profiles by name, in list_profiles order. An optional 'profile' that is absent means nothing was picked; each action defines what that means. Only switch_profile is guaranteed never to reference a missing profile (see SwitchProfileActionParams): a plugin receiving a 'profile' param must tolerate an id that no longer exists. 'path' is a string holding an absolute filesystem path in the native format of the OS the daemon runs on (backslashes on Windows; unlike plugin manifest paths, it is not normalized to '/'). A 'path' is rendered as an editable text field (typing and pasting always work) plus a button that opens the native file picker, guided by path_kind, and accepts files dropped onto it where the platform allows. Clients store the path the user picked as is: a Windows shortcut (.lnk) is stored as the .lnk, not resolved to its target. Whether the path exists is checked when the action runs, not when the binding is saved. A client that does not know 'path' should fall back to a plain text field, since the value is a string either way; an older Go consumer instead rejects the unknown enum value and fails to decode the whole list_actions response and any PluginManifest that uses it (accepted because core and desktop ship together). An optional 'path' that is absent means nothing was picked; each action defines what that means. An optional boolean that is absent means false. placeholder only applies to 'string', 'input' and 'path'. 'input' is rendered as a picker listing that device's inputs (narrowed by input_filter), named and ordered as in the visual editor: Input.label, or numbered per kind in reading order of the rotated view. An optional 'input' that is absent means nothing was picked; each action defines what that means (for set_color, the input that fired the action). The stored value is always the Input.id (the physical input), never a position or a numbered label: Device.rotation is presentation only, so rotating the device after saving does not change which physical input the param targets, while the label the picker shows for it does change (at 180 degrees the top-left key becomes the bottom-right one). Clients translate both ways with the current rotation: label to id when picking, id to label when showing a saved value. Whether the id exists on the device is checked when the action runs, not when the binding is saved (the device may be disconnected)." },
+        "type": { "type": "string", "enum": ["string", "boolean", "color", "input", "profile", "path"], "description": "Param value type, which sets the JSON type written into Action.params: 'string' a string, 'boolean' a boolean, 'color' a Color ('#RRGGBB' string, rendered as a color picker), 'input' a string holding the Input.id of an input on the same device as the binding that fires the action, 'profile' a string holding a Profile.id, rendered as a picker listing the profiles by name, in list_profiles order. An optional 'profile' that is absent means nothing was picked; each action defines what that means. Only switch_profile is guaranteed never to reference a missing profile (see SwitchProfileActionParams): a plugin receiving a 'profile' param must tolerate an id that no longer exists. 'path' is a string holding an absolute filesystem path in the native format of the OS the daemon runs on (backslashes on Windows; unlike plugin manifest paths, it is not normalized to '/'). A 'path' is rendered as an editable text field (typing and pasting always work) plus a button that opens the native file picker, guided by path_kind, and accepts files dropped onto it where the platform allows. Clients store the path the user picked as is: a Windows shortcut (.lnk) is stored as the .lnk, not resolved to its target. Whether the path exists is checked when the action runs, not when the binding is saved. A client that does not know 'path' should fall back to a plain text field, since the value is a string either way; an older Go consumer instead rejects the unknown enum value and fails to decode the whole list_actions response and any PluginManifest that uses it (accepted because core and desktop ship together). An optional 'path' that is absent means nothing was picked; each action defines what that means. An optional boolean that is absent means false. placeholder only applies to 'string', 'input' and 'path'. 'input' is rendered as a picker listing that device's inputs (narrowed by input_filter), named and ordered as in the visual editor: Input.label, or numbered per kind in reading order of the rotated view. An optional 'input' that is absent means nothing was picked; each action defines what that means (for set_color, the input that fired the action). The stored value is always the Input.id (the physical input), never a position or a numbered label: Device.rotation is presentation only, so rotating the device after saving does not change which physical input the param targets, while the label the picker shows for it does change (at 180 degrees the top-left key becomes the bottom-right one). Clients translate both ways with the current rotation: label to id when picking, id to label when showing a saved value. Whether the id exists on the device is checked when the action runs, not when the binding is saved (the device may be disconnected).", "$comment": "Values added over time: 'boolean' and 'color' (0.14.0, 2026-10-05, for set_color), 'input' (2026-10-05), 'profile' (2026-10-11), 'path' (2026-10-28). Each one breaks an old Go consumer: its UnmarshalJSON rejects the value and the whole list_actions response fails, and so do inspect_plugin, install_plugin, list_plugins and loading any manifest.json that uses it (ParamSpec lives in PluginManifest). An old desktop parses it but its form gets a type it does not know. Accepted because core and desktop ship together and there are no third-party plugins yet. Resolved in the contract rather than as desktop special cases so built-ins and plugins render the same. A 'url' type was rejected for open_url (owner's call) for the same compatibility cost." },
         "required": { "type": "boolean" },
-        "placeholder": { "type": "string", "description": "For 'string': placeholder/example shown in the text field. For 'input': label of the picker's 'nothing picked' option in an optional param, describing what the action does when no input is picked (e.g. set_color: 'This key (the one that fired)'); a required 'input' param has no such option, so clients ignore it. For 'path': example path shown in the text field, for the OS the daemon runs on. Does not apply to 'boolean', 'color' or 'profile'." },
+        "placeholder": { "type": "string", "description": "For 'string': placeholder/example shown in the text field. For 'input': label of the picker's 'nothing picked' option in an optional param, describing what the action does when no input is picked (e.g. set_color: 'This key (the one that fired)'); a required 'input' param has no such option, so clients ignore it. For 'path': example path shown in the text field, for the OS the daemon runs on. Does not apply to 'boolean', 'color' or 'profile'.", "$comment": "Originally only for 'string'; extended to 'input' in 0.15.1 and to 'path' in 0.20.0 (keyforge-core picks the example path from runtime.GOOS)." },
         "input_filter": { "$ref": "#/$defs/InputFilter" },
         "path_kind": { "$ref": "#/$defs/PathKind" }
       }
@@ -538,6 +556,7 @@
     "InputFilter": {
       "title": "InputFilter",
       "description": "Narrows which inputs a ParamSpec of type 'input' lets the user pick. Only valid with type 'input': a ParamSpec of any other type that carries it is rejected. Absent means any input of the device.",
+      "$comment": "Decided 2026-10-05. The name is the owner's call: 'inputs' was ruled out because it is easily confused with PluginAction.inputs. The picker only offers inputs of the binding's device for now (owner's call); SetColorActionParams.device_id still exists but the registry does not advertise it, and opening the picker to other devices later is additive. 'Only with type input' is an if/then; both generators ignore it and the Go one does not check uniqueItems either, so keyforge-core enforces both.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -557,6 +576,7 @@
     "PathKind": {
       "title": "PathKind",
       "description": "What the native picker of a ParamSpec of type 'path' is for. Only valid with type 'path': a ParamSpec of any other type that carries it is rejected. A hint for the picker, not a restriction: the user can still type, paste or drop any path, and the daemon does not check the value against it. 'app' picks an application, mapped by each client to its OS (macOS: opens in /Applications and selects .app bundles, which also live in /System/Applications; Windows: .exe and .lnk files; Linux: a plain file picker, since apps there are executables or .desktop entries spread across several folders). 'file' picks any file. 'folder' picks a directory. Absent means 'file'.",
+      "$comment": "Decided 2026-10-28 so launch_app (and any plugin) can ask for a path with a native picker instead of blind typing. Not called path_filter so it is not mistaken for input_filter, which does restrict. No 'any' value: on Windows one dialog cannot pick files and folders at once. All three values went in at once because adding one later breaks old Go consumers. 'Only with type path' is an if/then (next to input_filter's, inside an allOf); the generators ignore it and keyforge-core enforces it.",
       "type": "string",
       "enum": ["app", "file", "folder"]
     },
@@ -569,7 +589,8 @@
     },
     "PluginLaunchInfo": {
       "title": "PluginLaunchInfo",
-      "description": "Connection info the daemon hands to a plugin process it spawns, serialized as JSON in the KEYFORGE_PLUGIN_INFO environment variable (an env var rather than CLI args, so the token is not visible in the process list). The plugin connects to ws_url, sends hello with client.name set to plugin_id, and must exit when that connection closes.",
+      "description": "Connection info the daemon hands to a plugin process it spawns, serialized as JSON in the KEYFORGE_PLUGIN_INFO environment variable (an env var rather than CLI args, so the token is not visible in the process list). The plugin connects to ws_url, sends hello with client.name set to plugin_id, and must exit when that connection closes. On that connection the plugin may only call hello (any other method fails with FORBIDDEN) and only receives its own action_invoked events. A hello whose client.name is not the plugin the token belongs to fails with FORBIDDEN and the daemon closes the connection.",
+      "$comment": "Decided 2026-09-24. A single typed env var, extensible additively. The token is per plugin and distinct from the GUI's, so the daemon identifies the plugin by its token. The allowlist is not expressed in the schema; keyforge-core enforces it. Plugins exiting when their connection closes is how the daemon stops them on shutdown or uninstall.",
       "type": "object",
       "additionalProperties": false,
       "required": ["plugin_id", "ws_url", "protocol_version"],
@@ -591,6 +612,7 @@
     "InstalledPlugin": {
       "title": "InstalledPlugin",
       "description": "A plugin installed in the daemon, with the state of its process.",
+      "$comment": "Decided 2026-09-24. 'starting' was added from the start because adding an enum value later breaks old Go consumers (their UnmarshalJSON rejects unknown values). 'error' is reserved for start failures and crashes: inspect_plugin and install_plugin already reject a package with no entrypoint for the host OS, so an installed plugin can always run.",
       "type": "object",
       "additionalProperties": false,
       "required": ["manifest", "status"],
@@ -611,6 +633,7 @@
     "PluginManifest": {
       "title": "PluginManifest",
       "description": "Contents of the manifest.json file at the root of a plugin. A plugin is distributed as a '.keyforgeplugin' file: a zip archive with manifest.json at its root (no wrapping folder) plus every file the manifest references. The daemon installs it by extracting the archive into '<config dir>/plugins/<id>/', taking the id from the manifest. All file paths in the manifest (icon, and entrypoint paths containing '/') are relative to the plugin root, use '/' as separator, and must stay inside the plugin root: the daemon rejects '..' segments and any path or archive entry that escapes the root.",
+      "$comment": "Decided 2026-09-24. A file contract on disk, like ExportedProfile, not a wire message; examples/files/plugin_manifest.json is validated against it. Reverse-DNS ids avoid clashes between authors without a central registry. The entrypoint is per OS so the daemon knows no runtimes: the OSes a plugin supports are the keys present. manifest_version versions the file format; protocol_version lets the daemon reject a plugin before spawning it. Paths always use '/' (also on Windows). The schema only rejects what RE2 can express without lookaheads (leading '/', '\\', ':'); '..' segments, zip-slip on extraction and uniqueness of actions[].id and params[].name are checked by keyforge-core. Every pattern must compile in RE2: the generated Go ignores the regexp.MatchString error, so an invalid pattern would silently reject every manifest. Out of v1: Property Inspector HTML, permissions, per-action states or icons, several architectures for one OS, a per-action category (additive). PluginAction.inputs is the equivalent of Stream Deck's Controllers.",
       "type": "object",
       "additionalProperties": false,
       "required": ["manifest_version", "id", "name", "version", "protocol_version", "entrypoint", "actions"],

@@ -2958,7 +2958,10 @@ func (j *PluginID) UnmarshalJSON(value []byte) error {
 // JSON in the KEYFORGE_PLUGIN_INFO environment variable (an env var rather than
 // CLI args, so the token is not visible in the process list). The plugin connects
 // to ws_url, sends hello with client.name set to plugin_id, and must exit when
-// that connection closes.
+// that connection closes. On that connection the plugin may only call hello (any
+// other method fails with FORBIDDEN) and only receives its own action_invoked
+// events. A hello whose client.name is not the plugin the token belongs to fails
+// with FORBIDDEN and the daemon closes the connection.
 type PluginLaunchInfo struct {
 	// Id of the plugin being launched (its manifest id).
 	PluginId PluginID `json:"plugin_id" yaml:"plugin_id" mapstructure:"plugin_id"`
@@ -3147,7 +3150,8 @@ type Profile struct {
 	// LED colors this profile paints on RGB-capable inputs, applied by the daemon
 	// whenever the profile becomes active. An RGB input with no entry here is turned
 	// off. At most one entry per (device_id, input_id); the daemon enforces
-	// uniqueness. Absent means no colors.
+	// uniqueness. Absent means no colors. The daemon persists them inside the profile
+	// and paints them again when the device reconnects.
 	Colors []InputColor `json:"colors,omitempty,omitzero" yaml:"colors,omitempty" mapstructure:"colors,omitempty"`
 
 	// Stable server-generated identifier for the profile.

@@ -3,6 +3,7 @@
   "$id": "https://keyforge.dev/schemas/v1/methods/get_frontmost_app.schema.json",
   "title": "Method: get_frontmost_app",
   "description": "Returns the frontmost application ignoring KeyForge itself, so a client can offer it when creating an auto-switch rule: while the user clicks a button in KeyForge, KeyForge is the app in front, so the useful answer is the last other app. The daemon keeps that app in memory and tracks it whether or not auto-switch is enabled. It may not be the app the user has in mind (e.g. the file manager KeyForge was opened from), so clients should let the user review it before saving a rule.",
+  "$comment": "Decided 2026-11-08 (owner's call: ignore KeyForge). Tracking is independent of 'enabled' so the first rule can be created with auto-switch off (the poll always runs); not persisted. How KeyForge is recognized is up to keyforge-core (on macOS the daemon shares the bundle with the GUI; on Windows and Linux, by executable name): if desktop renames the bundle or executable, core must follow, and until then this returns KeyForge, visible and harmless. Ruled out: an 'exclude' param (moves the same problem to the GUI), a countdown (click, wait 3 s, read the app; clumsy UX) and list_running_apps (bigger contract and a new per-OS enumeration). Out of v1 (additive): a human-readable app name.",
   "type": "object",
   "additionalProperties": false,
   "required": ["params", "result"],

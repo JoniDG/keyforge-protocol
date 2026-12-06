@@ -53,7 +53,7 @@ export interface Profile {
    */
   bindings: Binding[];
   /**
-   * LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors.
+   * LED colors this profile paints on RGB-capable inputs, applied by the daemon whenever the profile becomes active. An RGB input with no entry here is turned off. At most one entry per (device_id, input_id); the daemon enforces uniqueness. Absent means no colors. The daemon persists them inside the profile and paints them again when the device reconnects.
    */
   colors?: InputColor[];
 }
