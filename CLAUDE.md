@@ -23,12 +23,13 @@ examples/                      → frames de ejemplo válidos contra los schemas
 go/                            → submódulo Go publicado (CHECKED IN): module github.com/JoniDG/keyforge-protocol/go, tipos en protocol/types.go
 ts/                            → npm package publicado (CHECKED IN): @jdg-keyforge/protocol; src/ generado, dist/ gitignored
 py/                            → paquete PyPI publicado (CHECKED IN): jdg-keyforge-protocol (import keyforge_protocol)
-  pyproject.toml               → backend uv_build, config de mypy
+  pyproject.toml               → backend uv_build, config de mypy, grupo dev (datamodel-codegen + mypy + pip-audit)
+  uv.lock                      → lock del grupo dev (no se publica; lo audita make audit)
   src/keyforge_protocol/       → TypedDicts generados + barrel + _json.py + py.typed
   tests/test_contract.py       → literales tipados == ejemplos de examples/ (mypy --strict + unittest)
 scripts/py_postprocess.py      → post-proceso del output de datamodel-codegen
 scripts/publish_check.sh       → chequeo previo de make publish-npm / publish-py
-Makefile                       → generate, build-ts, check-py, build-py, validate, clean, publish-npm, publish-py
+Makefile                       → tools, audit, generate, build-ts, check-py, build-py, validate, clean, publish-npm, publish-py
 ```
 
 ## Envelope (wire protocol — DECIDIDO 2026-05-04)
@@ -106,8 +107,10 @@ Mismo modelo que `ts/`: checked in, solo tipos, versión alineada con Go/TS, tag
 ## Comandos
 
 ```bash
+make tools       # instala la cadena de generación fijada (go-jsonschema, devDeps de ts/, grupo dev de py/)
+make audit       # govulncheck (go/) + npm audit (ts/, falla con high/critical) + pip-audit (py/, falla con cualquier advisory)
 make generate    # genera tipos Go (go/protocol/), TS (ts/src/) y Python (py/src/) desde schemas/
-make build-ts    # cd ts && npm install && tsc → ts/dist/ (.d.ts + .js)
+make build-ts    # cd ts && npm ci && tsc → ts/dist/ (.d.ts + .js)
 make check-py    # mypy --strict + test de contrato del paquete Python
 make build-py    # uv build → py/dist/ (sdist + wheel)
 make validate    # valida examples/ contra sus schemas (incluye validate-files:
@@ -117,12 +120,7 @@ make publish-npm # publica en npm (solo desde main limpio con el tag ts/vX.Y.Z p
 make publish-py  # rebuildea y publica en PyPI (mismo chequeo con py/vX.Y.Z; lo corre el owner)
 ```
 
-**Herramientas requeridas (instalar bajo demanda):**
-```bash
-go install github.com/atombender/go-jsonschema@latest
-npm install -g json-schema-to-typescript ajv-cli
-# uv: https://docs.astral.sh/uv/ (instala en ~/.local/bin). Baja solo datamodel-codegen, mypy y los Python 3.14/3.15.
-```
+**Herramientas requeridas:** Go, Node y [uv](https://docs.astral.sh/uv/); el resto lo instala `make tools` con versiones fijas: `json2ts` y `ajv` son devDependencies exactas de `ts/` (lockfile), `datamodel-codegen`, `mypy` y `pip-audit` van en el grupo `dev` de `py/` (`uv.lock`) y `go-jsonschema` está fijado en `GO_JSONSCHEMA_VERSION` del `Makefile` (no como `tool` en `go/go.mod`: le sumaría un `require` a los consumidores). Dependabot sube las de `ts/` y `py/`; `go-jsonschema` se sube a mano. Si un bump cambia el output, se regenera en ese mismo PR. Después de un pull que las bumpee, `make tools`. `ajv-cli` 5.0.0 está sin mantener: `ts/package.json` overridea `fast-json-patch` y `glob` a versiones sin advisories (solo usa `compare`, `sync` y `hasMagic`, sin cambios de API); Dependabot no toca esos `overrides`, así que un advisory nuevo ahí se resuelve a mano. El job `audit` escanea la stdlib de la Go del `go.mod` (1.24, sin soporte): si una vulnerabilidad pasa a ser alcanzable, el fix es subir esa directiva, que afecta a los consumidores.
 
 ## Para Claude — cómo ayudarme acá
 

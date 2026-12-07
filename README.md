@@ -62,16 +62,17 @@ scripts/
 ## Quickstart
 
 ```bash
-# Install generators (one-time)
-go install github.com/atombender/go-jsonschema@latest
-npm install -g json-schema-to-typescript ajv-cli ajv-formats
-# plus uv (https://docs.astral.sh/uv/), which fetches the Python generator and interpreters on demand
+# Install the pinned generators (needs Go, Node and uv: https://docs.astral.sh/uv/)
+make tools
 
 # Validate the example messages against their schemas
 make validate
 
 # Generate Go, TS and Python types from schemas
 make generate
+
+# Audit dependencies and the Go stdlib for known vulnerabilities (govulncheck, npm audit, pip-audit)
+make audit
 ```
 
 Generated types land in `go/protocol/types.go`, `ts/src/*.ts` and `py/src/keyforge_protocol/` — all checked in so downstream consumers can pull them without running the generators locally.

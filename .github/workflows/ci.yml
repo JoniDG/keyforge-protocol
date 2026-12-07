@@ -5,34 +5,69 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly run so new advisories surface without a PR, and gitleaks scans the
+  # whole history.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only PR runs are cancelled mid-run; scheduled and main runs are not.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # Full history: on push and pull_request gitleaks scans only the new
+      # commits, on schedule and workflow_dispatch the whole history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
+
   validate:
     name: Validate and generate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
         with:
-          node-version: '22'
+          persist-credentials: false
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-node@v7
         with:
-          go-version: '1.24'
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
 
-      # Provides uvx for datamodel-codegen (on Python 3.14) and Python 3.15 for
-      # the package itself; uv downloads both interpreters on demand.
-      # setup-uv publishes no floating major tag (no @v10); pin a release by SHA.
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+      # The go directive is the oldest Go consumers can build with, so the
+      # module is built with it.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache: false
 
+      # uv installs Python 3.15 on demand.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+
+      # Pinned versions: see the toolchain comment in the Makefile.
       - name: Install schema toolchain
-        run: |
-          npm install -g json-schema-to-typescript ajv-cli ajv-formats
-          go install github.com/atombender/go-jsonschema@latest
+        run: make tools
 
       - name: Lint JSON syntax
         run: |
@@ -62,7 +97,6 @@ jobs:
       - name: Build TS package
         working-directory: ts
         run: |
-          npm ci
           npm run build
           npm run typecheck
 
@@ -71,3 +105,34 @@ jobs:
 
       - name: Build Python package
         run: make build-py
+
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      # govulncheck reports the stdlib of this toolchain: the go directive is
+      # the oldest Go consumers build with. 1.24 is out of support, so if a
+      # stdlib vulnerability becomes reachable the fix is bumping that
+      # directive, which raises the minimum Go for every consumer.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: py/uv.lock
+
+      # govulncheck on go/, npm audit on ts/ and pip-audit on py/'s locked
+      # dev group; fails on high/critical advisories.
+      - name: Audit
+        run: make audit

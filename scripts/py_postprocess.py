@@ -33,12 +33,12 @@ force then, without bumping Go/TS):
   `list_devices.params`) become `JsonObject` rather than an empty TypedDict,
   because the generator emits no empty classes. Looser than the schema, but
   nobody builds those objects with content.
-- Generator gotchas: datamodel-codegen does not run on 3.15 (it rejects its
-  own runtime version), so the Makefile runs it on 3.14 with
-  `--target-python-version 3.14` (same syntax); move `PY_GEN_PYTHON` to 3.15
-  once it supports it. `--formatters builtin` avoids black/isort. Like
-  go-jsonschema, the latest release is used, so a new one may change the
-  output and fail the CI drift check: regenerate and commit `py/src/`.
+- Generator gotchas: datamodel-codegen runs on 3.15 (since 0.108.0) but
+  takes no 3.15 target, so the Makefile passes `--target-python-version 3.14`
+  (same syntax for TypedDicts). `--formatters builtin` avoids black/isort.
+  Its version is locked in py/uv.lock (dev group), like go-jsonschema in the
+  Makefile: a Dependabot bump may change the output and fail the CI drift
+  check, so regenerate and commit `py/src/` in that same PR.
 - A change to the generated Python goes here, never in `py/src/` by hand.
 """
 

@@ -16,6 +16,16 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[dependency-groups]
+# Codegen, type-check and audit toolchain, locked in uv.lock so `make generate-py`
+# and `make check-py` are reproducible and `make audit` covers them. Not
+# shipped: the package keeps zero runtime dependencies.
+dev = [
+    "datamodel-code-generator>=0.108.0",
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+]
+
 [project.urls]
 Homepage = "https://github.com/JoniDG/keyforge-protocol"
 Repository = "https://github.com/JoniDG/keyforge-protocol"
