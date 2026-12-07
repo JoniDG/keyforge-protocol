@@ -1,0 +1,48 @@
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /go
+    schedule:
+      interval: weekly
+    # Waits a week before proposing a new version, so a compromised release
+    # is usually yanked first. Security updates skip the cooldown.
+    cooldown:
+      default-days: 7
+    groups:
+      gomod-minor-patch:
+        update-types: [minor, patch]
+
+  # Includes the codegen tools (json-schema-to-typescript, ajv-cli): a bump
+  # may change ts/src/ and fail the drift check; regenerate in the same PR.
+  - package-ecosystem: npm
+    directory: /ts
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  # The dev group (datamodel-codegen, mypy); the package itself has no
+  # runtime dependencies. A bump may change py/src/: regenerate in the same PR.
+  - package-ecosystem: uv
+    directory: /py
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      uv-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
